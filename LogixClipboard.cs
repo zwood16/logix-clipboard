@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace StudioClipboard
+namespace LogixClipboard
 {
     public class ConvertResult
     {

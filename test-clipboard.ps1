@@ -1,8 +1,8 @@
 # Integration tests for the clipboard side. Overwrites the clipboard.
-# Run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools/studio-clipboard/test-clipboard.ps1
+# Run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File test-clipboard.ps1
 $ErrorActionPreference = 'Stop'
-$cs = Join-Path $PSScriptRoot 'StudioClipboard.cs'
-$ps1 = Join-Path $PSScriptRoot 'StudioClipboard.ps1'
+$cs = Join-Path $PSScriptRoot 'LogixClipboard.cs'
+$ps1 = Join-Path $PSScriptRoot 'LogixClipboard.ps1'
 Add-Type -Path $cs -ReferencedAssemblies 'System.Windows.Forms'
 
 $script:pass = 0
@@ -26,10 +26,10 @@ function Ansi-String([byte[]]$b) {
 $listenerProc = $null
 try {
     # --- direct conversion ---
-    Check 'set clipboard text' ([StudioClipboard.ClipboardIO]::SetText($z, $rungText)) ''
-    $status = [StudioClipboard.ClipboardIO]::ConvertOnce()
+    Check 'set clipboard text' ([LogixClipboard.ClipboardIO]::SetText($z, $rungText)) ''
+    $status = [LogixClipboard.ClipboardIO]::ConvertOnce()
     Check 'ConvertOnce status' ($status -eq 'converted 2 rung(s)') $status
-    $bytes = [StudioClipboard.ClipboardIO]::GetFormatBytes($z, $multi)
+    $bytes = [LogixClipboard.ClipboardIO]::GetFormatBytes($z, $multi)
     Check 'multi format present' ($null -ne $bytes) ''
     if ($null -ne $bytes) {
         Check 'NUL terminated' ($bytes[$bytes.Length - 1] -eq 0) ''
@@ -37,31 +37,31 @@ try {
         Check 'multi format bytes' ($got -ceq $expected) ('got [' + $got + ']')
         Check 'byte length = text + NUL' ($bytes.Length -eq $expected.Length + 1) ([string]$bytes.Length)
     }
-    Check 'single format absent' (-not [StudioClipboard.ClipboardIO]::IsFormatAvailable('Neutral Text Rung')) ''
-    $uni = [StudioClipboard.ClipboardIO]::GetUnicodeText($z)
+    Check 'single format absent' (-not [LogixClipboard.ClipboardIO]::IsFormatAvailable('Neutral Text Rung')) ''
+    $uni = [LogixClipboard.ClipboardIO]::GetUnicodeText($z)
     Check 'unicode text unchanged' ($uni -ceq $rungText) ('got [' + $uni + ']')
 
     # --- already converted ---
-    $status = [StudioClipboard.ClipboardIO]::ConvertOnce()
+    $status = [LogixClipboard.ClipboardIO]::ConvertOnce()
     Check 'second run skips' ($status -eq 'skip: already Studio format') $status
 
     # --- single rung uses single format ---
-    [void][StudioClipboard.ClipboardIO]::SetText($z, 'XIC(a)OTE(b);')
-    $status = [StudioClipboard.ClipboardIO]::ConvertOnce()
-    $b1 = [StudioClipboard.ClipboardIO]::GetFormatBytes($z, 'Neutral Text Rung')
+    [void][LogixClipboard.ClipboardIO]::SetText($z, 'XIC(a)OTE(b);')
+    $status = [LogixClipboard.ClipboardIO]::ConvertOnce()
+    $b1 = [LogixClipboard.ClipboardIO]::GetFormatBytes($z, 'Neutral Text Rung')
     Check 'single rung format' ($status -eq 'converted 1 rung(s)' -and $null -ne $b1 -and
         ((Ansi-String $b1).TrimEnd([char]0) -ceq 'XIC{a}OTE{b};   ')) $status
 
     # --- non-rung text ---
-    [void][StudioClipboard.ClipboardIO]::SetText($z, 'hello world')
-    $status = [StudioClipboard.ClipboardIO]::ConvertOnce()
+    [void][LogixClipboard.ClipboardIO]::SetText($z, 'hello world')
+    $status = [LogixClipboard.ClipboardIO]::ConvertOnce()
     Check 'non-rung skipped' ($status -eq 'skip: not rung text') $status
-    Check 'non-rung clipboard unchanged' (([StudioClipboard.ClipboardIO]::GetUnicodeText($z) -ceq 'hello world') -and
-        (-not [StudioClipboard.ClipboardIO]::IsFormatAvailable($multi)) -and
-        (-not [StudioClipboard.ClipboardIO]::IsFormatAvailable('Neutral Text Rung'))) ''
+    Check 'non-rung clipboard unchanged' (([LogixClipboard.ClipboardIO]::GetUnicodeText($z) -ceq 'hello world') -and
+        (-not [LogixClipboard.ClipboardIO]::IsFormatAvailable($multi)) -and
+        (-not [LogixClipboard.ClipboardIO]::IsFormatAvailable('Neutral Text Rung'))) ''
 
     # --- -Once via script ---
-    [void][StudioClipboard.ClipboardIO]::SetText($z, 'XIC(x)OTE(y);')
+    [void][LogixClipboard.ClipboardIO]::SetText($z, 'XIC(x)OTE(y);')
     $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ps1 -Once) -join ''
     Check '-Once script mode' ($out -eq 'converted 1 rung(s)') $out
 
@@ -70,15 +70,15 @@ try {
     $listenerProc = Start-Process -FilePath powershell.exe -ArgumentList $psArgs -WindowStyle Hidden -PassThru
     Start-Sleep -Milliseconds 2500
 
-    [void][StudioClipboard.ClipboardIO]::SetText($z, "XIC(l1)OTE(l2);`nXIC(l3)OTE(l4);")
+    [void][LogixClipboard.ClipboardIO]::SetText($z, "XIC(l1)OTE(l2);`nXIC(l3)OTE(l4);")
     $found = $false
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Milliseconds 100
-        if ([StudioClipboard.ClipboardIO]::IsFormatAvailable($multi)) { $found = $true; break }
+        if ([LogixClipboard.ClipboardIO]::IsFormatAvailable($multi)) { $found = $true; break }
     }
     Check 'listener converted clipboard' $found ''
     if ($found) {
-        $lb = [StudioClipboard.ClipboardIO]::GetFormatBytes($z, $multi)
+        $lb = [LogixClipboard.ClipboardIO]::GetFormatBytes($z, $multi)
         $lgot = (Ansi-String $lb).TrimEnd([char]0)
         Check 'listener output bytes' ($lgot -ceq 'XIC{l1}OTE{l2};   XIC{l3}OTE{l4};   ') ('got [' + $lgot + ']')
     }

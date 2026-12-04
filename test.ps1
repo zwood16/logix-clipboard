@@ -1,7 +1,7 @@
-# Table-driven tests for StudioClipboard.RungConverter.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/studio-clipboard/test.ps1
+# Table-driven tests for LogixClipboard.RungConverter.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File test.ps1
 $ErrorActionPreference = 'Stop'
-Add-Type -Path (Join-Path $PSScriptRoot 'StudioClipboard.cs') -ReferencedAssemblies 'System.Windows.Forms'
+Add-Type -Path (Join-Path $PSScriptRoot 'LogixClipboard.cs') -ReferencedAssemblies 'System.Windows.Forms'
 
 $single = 'Neutral Text Rung'
 $multi = 'Neutral Text Multiple Rungs'
@@ -58,7 +58,7 @@ $fail = 0
 $pass = 0
 
 foreach ($c in $cases) {
-    $r = [StudioClipboard.RungConverter]::Convert($c.In)
+    $r = [LogixClipboard.RungConverter]::Convert($c.In)
     if ($r -eq $null) {
         Write-Output ('FAIL  ' + $c.Name + ' : got NULL')
         $fail++
@@ -73,23 +73,23 @@ foreach ($c in $cases) {
     }
 }
 
-$rc = [StudioClipboard.RungConverter]::Convert($r1 + $r2)
+$rc = [LogixClipboard.RungConverter]::Convert($r1 + $r2)
 if ($rc -ne $null -and $rc.RungCount -eq 2) { Write-Output 'PASS  RungCount = 2'; $pass++ }
 else { Write-Output 'FAIL  RungCount = 2'; $fail++ }
 
 $idx = 0
 foreach ($t in $rejects) {
     $idx++
-    $r = [StudioClipboard.RungConverter]::Convert($t)
+    $r = [LogixClipboard.RungConverter]::Convert($t)
     $label = '13.' + $idx + ' reject [' + ($t -replace "`n", '\n') + ']'
     if ($r -eq $null) { Write-Output ('PASS  ' + $label); $pass++ }
     else { Write-Output ('FAIL  ' + $label + ' : got ' + $r.Format + '|' + $r.Text); $fail++ }
 }
 
-if ([StudioClipboard.RungConverter]::Convert($null) -eq $null) { Write-Output 'PASS  13.n reject [null]'; $pass++ }
+if ([LogixClipboard.RungConverter]::Convert($null) -eq $null) { Write-Output 'PASS  13.n reject [null]'; $pass++ }
 else { Write-Output 'FAIL  13.n reject [null]'; $fail++ }
 $long = 'XIC(a)' + (' ' * 1000000) + ';'
-if ([StudioClipboard.RungConverter]::Convert($long) -eq $null) { Write-Output 'PASS  13.L reject [>1,000,000 chars]'; $pass++ }
+if ([LogixClipboard.RungConverter]::Convert($long) -eq $null) { Write-Output 'PASS  13.L reject [>1,000,000 chars]'; $pass++ }
 else { Write-Output 'FAIL  13.L reject [>1,000,000 chars]'; $fail++ }
 
 Write-Output ('{0} passed, {1} failed' -f $pass, $fail)

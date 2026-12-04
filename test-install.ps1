@@ -1,14 +1,14 @@
 # Tests for -Install / -Uninstall / -Version using temp dirs (never the real Startup folder or
-# real install dir). Note: Stop-Listener stops ALL running StudioClipboard listeners, including
+# real install dir). Note: Stop-Listener stops ALL running LogixClipboard listeners, including
 # one you started from elsewhere.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/studio-clipboard/test-install.ps1
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File test-install.ps1
 $ErrorActionPreference = 'Stop'
-$ps1 = Join-Path $PSScriptRoot 'StudioClipboard.ps1'
+$ps1 = Join-Path $PSScriptRoot 'LogixClipboard.ps1'
 $base = Join-Path ([IO.Path]::GetTempPath()) ('scinst_' + [Guid]::NewGuid().ToString('N'))
 $instDir = Join-Path $base 'install'
 $startDir = Join-Path $base 'startup'
-$instPs1 = Join-Path $instDir 'StudioClipboard.ps1'
-$lnk = Join-Path $startDir 'Studio Clipboard Converter.lnk'
+$instPs1 = Join-Path $instDir 'LogixClipboard.ps1'
+$lnk = Join-Path $startDir 'Logix Clipboard.lnk'
 
 $script:pass = 0
 $script:fail = 0
@@ -43,11 +43,24 @@ function Wait-Listener([int]$seconds) {
 try {
     New-Item -ItemType Directory -Path $base | Out-Null
 
+    # legacy cleanup: fake old install next to the temp install dir + old shortcut
+    $legacyDir = Join-Path $base 'StudioClipboard'
+    New-Item -ItemType Directory -Path $legacyDir | Out-Null
+    New-Item -ItemType Directory -Path $startDir | Out-Null
+    foreach ($f in @('StudioClipboard.ps1', 'StudioClipboard.cs', 'version.txt', 'log.txt')) {
+        [IO.File]::WriteAllText((Join-Path $legacyDir $f), 'dummy')
+    }
+    $legacyLnk = Join-Path $startDir 'Studio Clipboard Converter.lnk'
+    [IO.File]::WriteAllText($legacyLnk, 'dummy')
+
     # fresh install
     $out = Run-Script $ps1 @('-Install')
+    Check 'legacy: shortcut removed' (-not (Test-Path $legacyLnk)) $out
+    Check 'legacy: dir removed' (-not (Test-Path $legacyDir)) $out
+    Check 'legacy: output mentions removal' ($out -match 'Removed legacy') $out
     Check 'fresh: output says Installed version' ($out -match 'Installed version 1\.0\.0 to ') $out
-    Check 'fresh: script copied' (Test-Path (Join-Path $instDir 'StudioClipboard.ps1')) ''
-    Check 'fresh: cs copied' (Test-Path (Join-Path $instDir 'StudioClipboard.cs')) ''
+    Check 'fresh: script copied' (Test-Path (Join-Path $instDir 'LogixClipboard.ps1')) ''
+    Check 'fresh: cs copied' (Test-Path (Join-Path $instDir 'LogixClipboard.cs')) ''
     Check 'fresh: version.txt' ((Test-Path (Join-Path $instDir 'version.txt')) -and
         ([IO.File]::ReadAllText((Join-Path $instDir 'version.txt')).Trim() -eq '1.0.0')) ''
     Check 'fresh: shortcut exists' (Test-Path $lnk) ''
@@ -86,7 +99,7 @@ try {
     # install from the installed copy itself
     $out = Run-Script $instPs1 @('-Install')
     Check 'self-install: succeeds' ($out -match 'Reinstalled version 1\.0\.0') $out
-    Check 'self-install: files intact' ((Test-Path $instPs1) -and (Test-Path (Join-Path $instDir 'StudioClipboard.cs'))) ''
+    Check 'self-install: files intact' ((Test-Path $instPs1) -and (Test-Path (Join-Path $instDir 'LogixClipboard.cs'))) ''
     $l3 = @(Wait-Listener 8)
     Check 'self-install: listener running' ($l3.Count -eq 1) ([string]$l3.Count)
 
@@ -94,7 +107,7 @@ try {
     $out = Run-Script $ps1 @('-Uninstall')
     Check 'uninstall: shortcut gone' (-not (Test-Path $lnk)) $out
     Check 'uninstall: script files gone' (-not (Test-Path $instPs1) -and
-        -not (Test-Path (Join-Path $instDir 'StudioClipboard.cs')) -and
+        -not (Test-Path (Join-Path $instDir 'LogixClipboard.cs')) -and
         -not (Test-Path (Join-Path $instDir 'version.txt'))) $out
     Start-Sleep -Milliseconds 500
     Check 'uninstall: no listener running' (@(Get-InstalledListeners).Count -eq 0) ''

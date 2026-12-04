@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Converts L5X neutral rung text on the clipboard to Studio 5000's neutral clipboard format.
+  Logix Clipboard: converts L5X neutral rung text on the clipboard to Studio 5000's neutral clipboard format.
 .DESCRIPTION
   Default (no switch): listen for clipboard changes and convert rung text as it is copied.
 .PARAMETER Test
@@ -8,7 +8,7 @@
 .PARAMETER Once
   Convert the current clipboard contents once and print the status.
 .PARAMETER Install
-  Copy the script to %LOCALAPPDATA%\StudioClipboard, create a Startup shortcut that runs the
+  Copy the script to %LOCALAPPDATA%\LogixClipboard, create a Startup shortcut that runs the
   listener hidden from there, and start it now. Running it again updates the installed copy.
 .PARAMETER Uninstall
   Remove the Startup shortcut, stop running listeners and delete the installed copy.
@@ -35,24 +35,24 @@ param(
 $ScriptVersion = '1.0.0'
 
 $ErrorActionPreference = 'Stop'
-$scriptPath = Join-Path $PSScriptRoot 'StudioClipboard.ps1'
-$shortcutName = 'Studio Clipboard Converter.lnk'
-$psExe = Join-Path $PSHOME 'powershell.exe'
-$installFiles = @('StudioClipboard.ps1', 'StudioClipboard.cs')
+$scriptPath = Join-Path $PSScriptRoot 'LogixClipboard.ps1'
+$shortcutName = 'Logix Clipboard.lnk'
+$psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$installFiles = @('LogixClipboard.ps1', 'LogixClipboard.cs')
 
-if ($InstallRoot) { $installDir = $InstallRoot } else { $installDir = Join-Path $env:LOCALAPPDATA 'StudioClipboard' }
+if ($InstallRoot) { $installDir = $InstallRoot } else { $installDir = Join-Path $env:LOCALAPPDATA 'LogixClipboard' }
 if ($StartupDir) { $startupFolder = $StartupDir } else { $startupFolder = [Environment]::GetFolderPath('Startup') }
 
 function Load-Converter {
-    Add-Type -Path (Join-Path $PSScriptRoot 'StudioClipboard.cs') `
+    Add-Type -Path (Join-Path $PSScriptRoot 'LogixClipboard.cs') `
         -ReferencedAssemblies 'System.Windows.Forms'
 }
 
-# Listener instances: powershell.exe running StudioClipboard.ps1 without a one-shot switch.
+# Listener instances: powershell.exe running LogixClipboard.ps1 without a one-shot switch.
 function Get-ListenerProcesses {
     return @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {
         $_.ProcessId -ne $PID -and
-        $_.CommandLine -match 'StudioClipboard\.ps1' -and
+        $_.CommandLine -match 'LogixClipboard\.ps1' -and
         $_.CommandLine -notmatch '\s-(Uninstall|Once|Test|Install|Version)\b'
     })
 }
@@ -82,6 +82,41 @@ function Same-Path([string]$a, [string]$b) {
     return ($fa -ieq $fb)
 }
 
+function Remove-LegacyInstall {
+    # Old "Studio Clipboard Converter" install: would run a second listener alongside this one.
+    $legacyLnk = Join-Path $startupFolder 'Studio Clipboard Converter.lnk'
+    if (Test-Path -LiteralPath $legacyLnk) {
+        Remove-Item -LiteralPath $legacyLnk -Force
+        Write-Output ('Removed legacy shortcut: ' + $legacyLnk)
+    }
+    $legacyProcs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {
+        $_.ProcessId -ne $PID -and $_.CommandLine -match 'StudioClipboard\.ps1'
+    })
+    foreach ($p in $legacyProcs) {
+        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+        Wait-Process -Id $p.ProcessId -Timeout 5 -ErrorAction SilentlyContinue
+        Write-Output ('Stopped legacy listener PID ' + $p.ProcessId)
+    }
+    if ($InstallRoot) {
+        $legacyDir = Join-Path (Split-Path $InstallRoot -Parent) 'StudioClipboard'
+    } else {
+        $legacyDir = Join-Path $env:LOCALAPPDATA 'StudioClipboard'
+    }
+    if (Test-Path -LiteralPath $legacyDir) {
+        foreach ($f in @('StudioClipboard.ps1', 'StudioClipboard.cs', 'version.txt', 'log.txt')) {
+            $fp = Join-Path $legacyDir $f
+            if (Test-Path -LiteralPath $fp) {
+                Remove-Item -LiteralPath $fp -Force
+                Write-Output ('Removed legacy file: ' + $fp)
+            }
+        }
+        if (@(Get-ChildItem -LiteralPath $legacyDir -Force).Count -eq 0) {
+            Remove-Item -LiteralPath $legacyDir -Force
+            Write-Output ('Removed legacy directory: ' + $legacyDir)
+        }
+    }
+}
+
 if ($Version) {
     Write-Output ('Script version: ' + $ScriptVersion)
     $iv = Get-InstalledVersion
@@ -91,6 +126,7 @@ if ($Version) {
 }
 
 if ($Install) {
+    Remove-LegacyInstall
     $oldVersion = Get-InstalledVersion
     [void](Stop-Listener)
 
@@ -102,7 +138,7 @@ if ($Install) {
     }
     [IO.File]::WriteAllText((Join-Path $installDir 'version.txt'), $ScriptVersion)
 
-    $installedScript = Join-Path $installDir 'StudioClipboard.ps1'
+    $installedScript = Join-Path $installDir 'LogixClipboard.ps1'
     $psArgs = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $installedScript + '"'
     if (-not (Test-Path -LiteralPath $startupFolder)) { New-Item -ItemType Directory -Path $startupFolder | Out-Null }
     $lnk = Join-Path $startupFolder $shortcutName
@@ -138,7 +174,7 @@ if ($Uninstall) {
     }
     $n = Stop-Listener
     if ($n -eq 0) { Write-Output 'No running listener found.' }
-    foreach ($f in ($installFiles + 'version.txt')) {
+    foreach ($f in ($installFiles + @('version.txt', 'log.txt'))) {
         $fp = Join-Path $installDir $f
         if (Test-Path -LiteralPath $fp) {
             Remove-Item -LiteralPath $fp -Force
@@ -160,7 +196,7 @@ if ($Test) {
     } else {
         $text = [Console]::In.ReadToEnd()
     }
-    $result = [StudioClipboard.RungConverter]::Convert($text)
+    $result = [LogixClipboard.RungConverter]::Convert($text)
     if ($result -eq $null) {
         [Console]::Out.Write("NULL`n")
     } else {
@@ -171,7 +207,7 @@ if ($Test) {
 
 if ($Once) {
     Load-Converter
-    Write-Output ([StudioClipboard.ClipboardIO]::ConvertOnce())
+    Write-Output ([LogixClipboard.ClipboardIO]::ConvertOnce())
     exit 0
 }
 
@@ -182,13 +218,13 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne [Threading.ApartmentSta
 }
 
 $createdNew = $false
-$mutex = New-Object System.Threading.Mutex($true, 'Local\StudioClipboardConverter', [ref]$createdNew)
+$mutex = New-Object System.Threading.Mutex($true, 'Local\LogixClipboard', [ref]$createdNew)
 if (-not $createdNew) {
     Write-Output 'Already running'
     exit 0
 }
 
-$logDir = Join-Path $env:LOCALAPPDATA 'StudioClipboard'
+$logDir = Join-Path $env:LOCALAPPDATA 'LogixClipboard'
 if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
 $logFile = Join-Path $logDir 'log.txt'
 if ((Test-Path -LiteralPath $logFile) -and ((Get-Item -LiteralPath $logFile).Length -gt 1MB)) {
@@ -205,7 +241,7 @@ try {
     Load-Converter
     Write-Log 'started'
     $logger = [Action[string]]{ param($m) Write-Log $m }
-    $listener = New-Object StudioClipboard.ClipboardListener($logger)
+    $listener = New-Object LogixClipboard.ClipboardListener($logger)
     try {
         [System.Windows.Forms.Application]::Run()
     } finally {
